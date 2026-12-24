@@ -199,8 +199,8 @@ internal class NextItemPreloader(private val context: Context, private val scope
         return previous
     }
 
-    private suspend fun resumePosition(uri: String): Long? =
-        if (LuckyPrefs.resumePlayback(context)) ResumeStore.position(context, uri, ResumeStore.identify(context, uri)) else null
+    private fun resumePosition(uri: String): Long? =
+        if (LuckyPrefs.resumePlayback(context)) ResumeStore.position(context, uri) else null
 
     private suspend fun load(item: QueueItem, setup: PreloadSetup) {
         var owned: LuckyPlayer? = null

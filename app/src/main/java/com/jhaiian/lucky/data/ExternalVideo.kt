@@ -117,6 +117,7 @@ object ExternalVideo {
             ExternalPlayback(match.uri, match.title, siblings.map { QueueItem(it.uri, it.title) }, false, extras.positionMs)
         } else {
             val title = extras.title ?: name?.substringBeforeLast('.', name)?.ifBlank { null }
+            ResumeStore.register(context, uri.toString())
             ExternalPlayback(
                 uri.toString(),
                 title,

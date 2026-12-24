@@ -5,27 +5,25 @@ import android.content.Context
 import android.net.Uri
 import android.os.Environment
 import android.provider.MediaStore
-import android.provider.OpenableColumns
+import android.system.Os
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
+import java.util.concurrent.ConcurrentHashMap
 
 object ResumeStore {
     private const val FILE_NAME = "resume_points"
     private const val MAX_ENTRIES = 500
 
-    suspend fun identify(context: Context, uri: String): String = withContext(Dispatchers.IO) {
-        val parsed = Uri.parse(uri)
-        val resolver = context.contentResolver
-        when (parsed.scheme) {
-            ContentResolver.SCHEME_FILE -> parsed.path?.let(::pathKey)
-            ContentResolver.SCHEME_CONTENT ->
-                (dataPath(resolver, parsed) ?: relativePath(resolver, parsed))?.let(::pathKey)
-                    ?: metadataKey(resolver, parsed)
-            else -> null
-        } ?: uri
+    private val externalKeys = ConcurrentHashMap<String, String>()
+    private val mountAlias = Regex("^/(mnt/runtime/[^/]+/emulated|data/media)/")
+
+    fun register(context: Context, uri: String) {
+        externalKeys[uri] = resolveKey(context, uri)
     }
+
+    fun keyFor(context: Context, uri: String): String = externalKeys[uri] ?: resolveKey(context, uri)
 
     fun position(context: Context, uri: String, key: String): Long? {
         val history = WatchHistory.get(context, uri)
@@ -59,11 +57,28 @@ object ResumeStore {
         prefs(context).edit().clear().apply()
     }
 
-    private fun pathKey(path: String): String = "${File(path).name}_${path.hashCode()}"
+    private fun resolveKey(context: Context, uri: String): String {
+        val parsed = Uri.parse(uri)
+        val path = when (parsed.scheme) {
+            ContentResolver.SCHEME_FILE -> parsed.path
+            ContentResolver.SCHEME_CONTENT -> contentPath(context.contentResolver, parsed) ?: uri
+            else -> uri
+        } ?: uri
+        return "${File(path).name}_${path.hashCode()}"
+    }
+
+    private fun contentPath(resolver: ContentResolver, uri: Uri): String? =
+        dataPath(resolver, uri) ?: descriptorPath(resolver, uri) ?: relativePath(resolver, uri)
 
     @Suppress("DEPRECATION")
     private fun dataPath(resolver: ContentResolver, uri: Uri): String? =
         columns(resolver, uri, MediaStore.MediaColumns.DATA)?.first()
+
+    private fun descriptorPath(resolver: ContentResolver, uri: Uri): String? = runCatching {
+        resolver.openFileDescriptor(uri, "r")?.use { Os.readlink("/proc/self/fd/${it.fd}") }
+            ?.takeIf { it.startsWith("/") && !it.startsWith("/proc/") && !it.startsWith("/dev/") }
+            ?.replaceFirst(mountAlias, "/storage/emulated/")
+    }.getOrNull()
 
     @Suppress("DEPRECATION", "InlinedApi")
     private fun relativePath(resolver: ContentResolver, uri: Uri): String? {
@@ -72,12 +87,6 @@ object ResumeStore {
         if (folder == null || name == null) return null
         val root = Environment.getExternalStorageDirectory().absolutePath.trimEnd('/')
         return "$root/${"$folder$name".trimStart('/')}"
-    }
-
-    private fun metadataKey(resolver: ContentResolver, uri: Uri): String? {
-        val (name, size) = columns(resolver, uri, OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE) ?: return null
-        val bytes = size?.toLongOrNull()?.takeIf { it > 0L } ?: return null
-        return name?.let { "$bytes:$it" }
     }
 
     private fun columns(resolver: ContentResolver, uri: Uri, vararg names: String): List<String?>? = runCatching {
