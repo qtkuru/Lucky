@@ -210,7 +210,6 @@ internal class NextItemPreloader(private val context: Context, private val scope
                 LuckyPlayer.open(
                     context,
                     uri,
-                    key = item.uri,
                     preferHardware = setup.preferHardware,
                     renderer = setup.renderer,
                     autoplay = false,

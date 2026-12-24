@@ -115,7 +115,7 @@ import com.jhaiian.lucky.data.TrackChoice
 import com.jhaiian.lucky.data.TrackLanguage
 import com.jhaiian.lucky.data.VideoFiles
 import com.jhaiian.lucky.data.VideoViewMemory
-import com.jhaiian.lucky.data.ResumePoint
+import com.jhaiian.lucky.data.ResumeStore
 import com.jhaiian.lucky.data.WatchHistory
 import com.jhaiian.lucky.engine.AudioEffects
 import com.jhaiian.lucky.engine.AudioNormalize
@@ -586,10 +586,14 @@ private fun PlayerSession(
     val autoSubtitles = remember { LuckyPrefs.autoSubtitles(context) }
     val autoBlackBars = remember { LuckyPrefs.autoBlackBars(context) }
     val historyEnabled = remember { LuckyPrefs.watchHistoryEnabled(context) && recordHistory }
-    val resumePoint = remember(uriKey) { ResumePoint(context, uriKey) }
     val showKey = remember(uriKey) { ShowMemory.keyFor((title ?: uri.lastPathSegment)?.substringAfterLast('/')) }
     var delaysReady by remember(uriKey) { mutableStateOf(false) }
-    var resumeAtMs by remember(uri) { mutableStateOf(resumePoint.startAt(startPositionMs)) }
+    var resumeAtMs by remember(uri) {
+        mutableStateOf(
+            startPositionMs?.takeIf { it > 0L }
+                ?: if (LuckyPrefs.resumePlayback(context)) ResumeStore.position(context, uriKey) else null
+        )
+    }
     var resumeNotice by remember(uri) { mutableStateOf(resumeAtMs) }
     var subtitlesApplied by remember(uri) { mutableStateOf(false) }
     val trackMemory = remember(uri) { TrackMemory() }
@@ -983,7 +987,7 @@ private fun PlayerSession(
         val duration = current.durationMs
         if (statusKey == uriKey && duration != null && duration > 0 && current.state != PlaybackState.OPENING && current.state != PlaybackState.ERROR) {
             val position = if (current.state == PlaybackState.ENDED) duration else current.positionMs
-            resumePoint.save(position, duration)
+            ResumeStore.save(context, uriKey, position, duration)
             if (historyEnabled) WatchHistory.record(context, uriKey, title, position, duration, trackMemory.audio, trackMemory.subtitle)
         }
     }

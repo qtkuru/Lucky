@@ -110,6 +110,7 @@ object ExternalVideo {
         val (name, size) = describe(context, uri)
         val library = awaitLibrary()
         val match = mediaStoreMatch(uri, library) ?: nameMatch(library, name, size)
+        ResumeStore.register(context, match?.uri ?: uri.toString())
         if (match != null) {
             val siblings = library
                 .filter { it.folderId == match.folderId }
@@ -117,7 +118,6 @@ object ExternalVideo {
             ExternalPlayback(match.uri, match.title, siblings.map { QueueItem(it.uri, it.title) }, false, extras.positionMs)
         } else {
             val title = extras.title ?: name?.substringBeforeLast('.', name)?.ifBlank { null }
-            ResumeStore.register(context, uri.toString())
             ExternalPlayback(
                 uri.toString(),
                 title,
