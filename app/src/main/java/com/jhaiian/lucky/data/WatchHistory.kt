@@ -111,6 +111,7 @@ object WatchHistory {
         synchronized(lock) {
             state.value = state.value - uri
         }
+        ResumeStore.remove(context, uri)
         persist(context)
     }
 
@@ -133,6 +134,7 @@ object WatchHistory {
 
     fun clear(context: Context) {
         ShowMemory.clear(context)
+        ResumeStore.clear(context)
         synchronized(lock) {
             state.value = emptyMap()
             loaded = true

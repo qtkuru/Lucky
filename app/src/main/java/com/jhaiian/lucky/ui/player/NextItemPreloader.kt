@@ -8,7 +8,7 @@ import com.jhaiian.lucky.data.QueueItem
 import com.jhaiian.lucky.data.RememberedTracks
 import com.jhaiian.lucky.data.SavedSubtitle
 import com.jhaiian.lucky.data.TrackLanguage
-import com.jhaiian.lucky.data.WatchHistory
+import com.jhaiian.lucky.data.ResumeStore
 import com.jhaiian.lucky.engine.LuckyPlayer
 import com.jhaiian.lucky.engine.PlaybackState
 import com.jhaiian.lucky.engine.PlayerStatus
@@ -200,7 +200,7 @@ internal class NextItemPreloader(private val context: Context, private val scope
     }
 
     private fun resumePosition(uri: String): Long? =
-        if (LuckyPrefs.resumePlayback(context)) WatchHistory.get(context, uri)?.takeIf { it.resumable }?.positionMs else null
+        if (LuckyPrefs.resumePlayback(context)) ResumeStore.position(context, uri) else null
 
     private suspend fun load(item: QueueItem, setup: PreloadSetup) {
         var owned: LuckyPlayer? = null

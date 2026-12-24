@@ -83,6 +83,11 @@ internal fun requestedOrientation(mode: OrientationMode, shape: VideoShape?, man
     }
 }
 
+internal const val BRIGHTNESS_DIM_LIMIT = -0.75f
+
+internal val Float.followsSystemBrightness: Boolean
+    get() = this < BRIGHTNESS_DIM_LIMIT
+
 internal fun systemBrightness(context: Context): Float =
     runCatching { Settings.System.getInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS) / 255f }
         .getOrDefault(0.5f)
@@ -91,7 +96,7 @@ internal fun systemBrightness(context: Context): Float =
 internal fun applyWindowBrightness(activity: Activity?, level: Float) {
     val window = activity?.window ?: return
     val attributes = window.attributes
-    val target = if (level < 0f) WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE else level.coerceIn(0.01f, 1f)
+    val target = if (level.followsSystemBrightness) WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE else level.coerceIn(0.01f, 1f)
     if (attributes.screenBrightness != target) {
         attributes.screenBrightness = target
         window.attributes = attributes

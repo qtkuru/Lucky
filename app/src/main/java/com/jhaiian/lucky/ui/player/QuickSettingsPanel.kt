@@ -1,6 +1,7 @@
 package com.jhaiian.lucky.ui.player
 
 import android.os.SystemClock
+import android.content.SharedPreferences
 import android.os.Build
 import android.view.View
 import android.view.WindowInsetsController
@@ -163,6 +164,16 @@ enum class QuickTab(@StringRes val labelRes: Int, val icon: ImageVector) {
 
 internal object SidePanelPin {
     var pinned by mutableStateOf(false)
+        private set
+
+    fun load(prefs: SharedPreferences) {
+        pinned = prefs.getBoolean(LuckyPrefs.PLAYER_PANEL_PINNED, false)
+    }
+
+    fun set(prefs: SharedPreferences, value: Boolean) {
+        pinned = value
+        prefs.edit().putBoolean(LuckyPrefs.PLAYER_PANEL_PINNED, value).apply()
+    }
 }
 
 @Composable
@@ -312,7 +323,7 @@ internal fun PlayerSidePanel(
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f)
                         )
-                        IconButton(onClick = { SidePanelPin.pinned = !pinned }) {
+                        IconButton(onClick = { SidePanelPin.set(prefs, !pinned) }) {
                             Icon(
                                 if (pinned) Icons.Rounded.PushPin else Icons.Outlined.PushPin,
                                 contentDescription = stringResource(if (pinned) R.string.player_panel_unpin else R.string.player_panel_pin),

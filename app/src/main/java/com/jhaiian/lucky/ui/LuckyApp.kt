@@ -83,7 +83,8 @@ private data class PlayRequest(
     val title: String?,
     val external: Boolean = false,
     val transient: Boolean = false,
-    val startPositionMs: Long? = null
+    val startPositionMs: Long? = null,
+    val resumeKey: String? = null
 )
 
 private val PlayRequestSaver: Saver<PlayRequest?, String> = Saver(
@@ -94,18 +95,20 @@ private val PlayRequestSaver: Saver<PlayRequest?, String> = Saver(
                 it.title.orEmpty(),
                 if (it.external) "1" else "0",
                 if (it.transient) "1" else "0",
-                it.startPositionMs?.toString().orEmpty()
+                it.startPositionMs?.toString().orEmpty(),
+                it.resumeKey.orEmpty()
             ).joinToString("\u001F")
         }
     },
     restore = { saved ->
-        val parts = saved.split('\u001F', limit = 5)
+        val parts = saved.split('\u001F', limit = 6)
         PlayRequest(
             uri = parts[0],
             title = parts.getOrNull(1)?.ifEmpty { null },
             external = parts.getOrNull(2) == "1",
             transient = parts.getOrNull(3) == "1",
-            startPositionMs = parts.getOrNull(4)?.toLongOrNull()
+            startPositionMs = parts.getOrNull(4)?.toLongOrNull(),
+            resumeKey = parts.getOrNull(5)?.ifEmpty { null }
         )
     }
 )
@@ -145,7 +148,8 @@ fun LuckyApp(external: ExternalRequest? = null, onExternalHandled: (Long) -> Uni
             resolved.title,
             external = true,
             transient = resolved.transient,
-            startPositionMs = resolved.startPositionMs
+            startPositionMs = resolved.startPositionMs,
+            resumeKey = resolved.resumeKey
         )
         onExternalHandled(incoming.id)
     }
@@ -299,6 +303,7 @@ fun LuckyApp(external: ExternalRequest? = null, onExternalHandled: (Long) -> Uni
                 title = request.title,
                 recordHistory = !request.transient,
                 startPositionMs = request.startPositionMs,
+                resumeKey = request.resumeKey,
                 minimized = playerMinimized,
                 onMinimize = if (request.external) null else ({ playerMinimized = true }),
                 onClose = {

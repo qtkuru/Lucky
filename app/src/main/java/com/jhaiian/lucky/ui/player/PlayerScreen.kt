@@ -115,6 +115,7 @@ import com.jhaiian.lucky.data.TrackChoice
 import com.jhaiian.lucky.data.TrackLanguage
 import com.jhaiian.lucky.data.VideoFiles
 import com.jhaiian.lucky.data.VideoViewMemory
+import com.jhaiian.lucky.data.ResumeStore
 import com.jhaiian.lucky.data.WatchHistory
 import com.jhaiian.lucky.engine.AudioEffects
 import com.jhaiian.lucky.engine.AudioNormalize
@@ -206,6 +207,7 @@ fun PlayerScreen(
     title: String?,
     recordHistory: Boolean = true,
     startPositionMs: Long? = null,
+    resumeKey: String? = null,
     minimized: Boolean = false,
     onMinimize: (() -> Unit)? = null,
     onClose: () -> Unit,
@@ -310,7 +312,7 @@ fun PlayerScreen(
         if (!inPip) activity?.requestedOrientation = if (minimized) originalOrientation else requested
     }
 
-    val hdrBoost = config.hdrBoost && ui.hdrContent && ui.brightness < 0f && !inPip
+    val hdrBoost = config.hdrBoost && ui.hdrContent && ui.brightness.followsSystemBrightness && !inPip
     LaunchedEffect(ui.brightness, hdrBoost, minimized) {
         applyWindowBrightness(activity, if (minimized) -1f else if (hdrBoost) 1f else ui.brightness)
     }
@@ -401,6 +403,7 @@ fun PlayerScreen(
                 title = title,
                 recordHistory = recordHistory,
                 startPositionMs = startPositionMs,
+                resumeKey = resumeKey,
                 ui = ui,
                 config = config,
                 profiles = profiles,
@@ -431,6 +434,7 @@ private fun PlayerSession(
     title: String?,
     recordHistory: Boolean,
     startPositionMs: Long?,
+    resumeKey: String?,
     ui: PlayerUiState,
     config: PlayerConfig,
     profiles: ProfileSession,
@@ -584,13 +588,15 @@ private fun PlayerSession(
     }
     val autoSubtitles = remember { LuckyPrefs.autoSubtitles(context) }
     val autoBlackBars = remember { LuckyPrefs.autoBlackBars(context) }
-    val historyEnabled = remember { LuckyPrefs.watchHistoryEnabled(context) && recordHistory }
+    val watchHistory = remember { LuckyPrefs.watchHistoryEnabled(context) }
+    val historyEnabled = watchHistory && recordHistory
+    val resumeId = remember(uriKey) { resumeKey ?: ResumeStore.keyFor(uriKey) }
     val showKey = remember(uriKey) { ShowMemory.keyFor((title ?: uri.lastPathSegment)?.substringAfterLast('/')) }
     var delaysReady by remember(uriKey) { mutableStateOf(false) }
     var resumeAtMs by remember(uri) {
         mutableStateOf(
             startPositionMs?.takeIf { it > 0L }
-                ?: if (LuckyPrefs.resumePlayback(context)) WatchHistory.get(context, uri.toString())?.takeIf { it.resumable }?.positionMs else null
+                ?: if (LuckyPrefs.resumePlayback(context)) ResumeStore.position(context, uriKey, resumeId) else null
         )
     }
     var resumeNotice by remember(uri) { mutableStateOf(resumeAtMs) }
@@ -984,9 +990,10 @@ private fun PlayerSession(
     val saveHistory: () -> Unit = {
         val current = latestStatus
         val duration = current.durationMs
-        if (historyEnabled && statusKey == uriKey && duration != null && duration > 0 && current.state != PlaybackState.OPENING && current.state != PlaybackState.ERROR) {
+        if (watchHistory && statusKey == uriKey && duration != null && duration > 0 && current.state != PlaybackState.OPENING && current.state != PlaybackState.ERROR) {
             val position = if (current.state == PlaybackState.ENDED) duration else current.positionMs
-            WatchHistory.record(context, uriKey, title, position, duration, trackMemory.audio, trackMemory.subtitle)
+            ResumeStore.save(context, resumeId, uriKey, position, duration)
+            if (historyEnabled) WatchHistory.record(context, uriKey, title, position, duration, trackMemory.audio, trackMemory.subtitle)
         }
     }
     val rememberAudio: (Int) -> Unit = { index ->
@@ -1321,7 +1328,6 @@ private fun PlayerSession(
                 showAudio = false
                 showEqualizer = false
                 showChapters = false
-                SidePanelPin.pinned = false
                 minimize()
             }
             else -> onClose()
@@ -1642,7 +1648,7 @@ private fun PlayerSession(
                     scratch.lastPreview = 0L
                 }
                 SwipeKind.BRIGHTNESS -> scratch.level = when {
-                    ui.brightness >= 0f -> ui.brightness
+                    !ui.brightness.followsSystemBrightness -> ui.brightness
                     config.hdrBoost && ui.hdrContent && !inPip -> 1f
                     else -> systemBrightness(context)
                 }
@@ -1671,7 +1677,7 @@ private fun PlayerSession(
                     }
                 }
                 SwipeKind.BRIGHTNESS -> {
-                    scratch.level = (scratch.level - delta / (extent * 0.7f)).coerceIn(0.01f, 1f)
+                    scratch.level = (scratch.level - delta / (extent * 0.7f)).coerceIn(BRIGHTNESS_DIM_LIMIT, 1f)
                     ui.brightness = scratch.level
                     brightnessIndicator = scratch.level
                     brightnessStamp++
@@ -1998,6 +2004,7 @@ private fun PlayerSession(
         }
 
         if (!inPip) {
+            BrightnessDim { ui.brightness }
             Box(
                 Modifier
                     .fillMaxSize()

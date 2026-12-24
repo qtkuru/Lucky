@@ -112,6 +112,7 @@ object LuckyPrefs {
     const val PLAYER_TOP_BUTTONS = "player_top_buttons"
     const val PLAYER_PANEL_WIDTH = "player_panel_width"
     const val PLAYER_PANEL_HEIGHT = "player_panel_height"
+    const val PLAYER_PANEL_PINNED = "player_panel_pinned"
     const val PLAYER_AUTOPLAY_NEXT = "player_autoplay_next"
     const val PLAYER_REPEAT = "player_repeat"
     const val PLAYER_AUTO_PIP = "player_auto_pip"
