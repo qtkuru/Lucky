@@ -28,6 +28,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.jhaiian.lucky.R
+import com.jhaiian.lucky.app.LuckyApplication
 import com.jhaiian.lucky.customtheme.CUSTOM_THEME_REVISION_PREF
 import com.jhaiian.lucky.data.LuckyPrefs
 import com.jhaiian.lucky.data.Profiles
@@ -38,13 +39,19 @@ import com.jhaiian.lucky.ui.components.DialogCard
 import com.jhaiian.lucky.ui.components.LuckyDialog
 import com.jhaiian.lucky.ui.components.LuckyTextButton
 import com.jhaiian.lucky.ui.components.rememberHaptics
+import com.jhaiian.lucky.ui.player.SidePanelPin
 import com.jhaiian.lucky.ui.theme.LocalLuckyColors
 import com.jhaiian.lucky.util.LocaleHelper
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-internal class BackupActions(val export: () -> Unit, val import: () -> Unit, val busy: Boolean)
+internal class BackupActions(
+    val export: () -> Unit,
+    val import: () -> Unit,
+    val busy: Boolean,
+    val dialog: @Composable () -> Unit
+)
 
 @Composable
 internal fun rememberBackup(): BackupActions {
@@ -99,38 +106,43 @@ internal fun rememberBackup(): BackupActions {
         }
     }
 
-    BackupPreviewDialog(
-        preview = preview,
-        mode = mode,
-        onMode = { mode = it },
-        onDismiss = { preview = null },
-        onConfirm = {
-            val chosen = preview ?: return@BackupPreviewDialog
-            val selected = mode
-            val before = appearance()
-            preview = null
-            scope.launch {
-                busy = true
-                val skipped = withContext(Dispatchers.IO) { SettingsBackup.apply(context, chosen.backup, selected) }
-                busy = false
-                if (skipped > 0) {
-                    Toast.makeText(
-                        context,
-                        context.resources.getQuantityString(R.plurals.backup_imported_skipped, skipped, skipped, Profiles.MAX_PROFILES),
-                        Toast.LENGTH_LONG
-                    ).show()
-                } else {
-                    tell(R.string.backup_imported)
-                }
-                if (appearance() != before) activity?.recreate()
-            }
-        }
-    )
-
     return BackupActions(
         export = { exportLauncher.launch(SettingsBackup.FILE_NAME) },
         import = { importLauncher.launch(arrayOf("*/*")) },
-        busy = busy
+        busy = busy,
+        dialog = {
+            BackupPreviewDialog(
+                preview = preview,
+                mode = mode,
+                onMode = { mode = it },
+                onDismiss = { preview = null },
+                onConfirm = {
+                    val chosen = preview ?: return@BackupPreviewDialog
+                    val selected = mode
+                    val before = appearance()
+                    preview = null
+                    scope.launch {
+                        busy = true
+                        val skipped = withContext(Dispatchers.IO) { SettingsBackup.apply(context, chosen.backup, selected) }
+                        busy = false
+                        SidePanelPin.load(prefs)
+                        if (skipped > 0) {
+                            Toast.makeText(
+                                context,
+                                context.resources.getQuantityString(R.plurals.backup_imported_skipped, skipped, skipped, Profiles.MAX_PROFILES),
+                                Toast.LENGTH_LONG
+                            ).show()
+                        } else {
+                            tell(R.string.backup_imported)
+                        }
+                        if (appearance() != before) {
+                            (activity?.application as? LuckyApplication)?.applyNightMode()
+                            activity?.recreate()
+                        }
+                    }
+                }
+            )
+        }
     )
 }
 

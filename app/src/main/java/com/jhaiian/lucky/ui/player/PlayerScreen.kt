@@ -147,6 +147,7 @@ import com.jhaiian.lucky.ui.home.languageDisplayName
 import com.jhaiian.lucky.ui.theme.LocalLuckyColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
@@ -207,7 +208,6 @@ fun PlayerScreen(
     title: String?,
     recordHistory: Boolean = true,
     startPositionMs: Long? = null,
-    resumeKey: String? = null,
     minimized: Boolean = false,
     onMinimize: (() -> Unit)? = null,
     onClose: () -> Unit,
@@ -403,7 +403,6 @@ fun PlayerScreen(
                 title = title,
                 recordHistory = recordHistory,
                 startPositionMs = startPositionMs,
-                resumeKey = resumeKey,
                 ui = ui,
                 config = config,
                 profiles = profiles,
@@ -434,7 +433,6 @@ private fun PlayerSession(
     title: String?,
     recordHistory: Boolean,
     startPositionMs: Long?,
-    resumeKey: String?,
     ui: PlayerUiState,
     config: PlayerConfig,
     profiles: ProfileSession,
@@ -590,16 +588,20 @@ private fun PlayerSession(
     val autoBlackBars = remember { LuckyPrefs.autoBlackBars(context) }
     val watchHistory = remember { LuckyPrefs.watchHistoryEnabled(context) }
     val historyEnabled = watchHistory && recordHistory
-    val resumeId = remember(uriKey) { resumeKey ?: ResumeStore.keyFor(uriKey) }
     val showKey = remember(uriKey) { ShowMemory.keyFor((title ?: uri.lastPathSegment)?.substringAfterLast('/')) }
     var delaysReady by remember(uriKey) { mutableStateOf(false) }
-    var resumeAtMs by remember(uri) {
-        mutableStateOf(
-            startPositionMs?.takeIf { it > 0L }
-                ?: if (LuckyPrefs.resumePlayback(context)) ResumeStore.position(context, uriKey, resumeId) else null
-        )
-    }
+    var resumeAtMs by remember(uri) { mutableStateOf(startPositionMs?.takeIf { it > 0L }) }
     var resumeNotice by remember(uri) { mutableStateOf(resumeAtMs) }
+    var resumeId by remember(uri) { mutableStateOf<String?>(null) }
+    val identity = remember(uri) { scope.async { ResumeStore.identify(context.applicationContext, uriKey) } }
+    val savedPosition: suspend () -> Long? = {
+        val id = identity.await()
+        if (LuckyPrefs.resumePlayback(context)) ResumeStore.position(context, uriKey, id) else null
+    }
+    LaunchedEffect(uri) {
+        resumeId = identity.await()
+        if (resumeNotice == null) resumeNotice = savedPosition()
+    }
     var subtitlesApplied by remember(uri) { mutableStateOf(false) }
     val trackMemory = remember(uri) { TrackMemory() }
     val externalSubtitles = remember(uri) { mutableMapOf<Int, SavedExternal>() }
@@ -685,7 +687,6 @@ private fun PlayerSession(
     }
 
     DisposableEffect(uri, preferHardware, renderer) {
-        val resume = resumeAtMs
         val preferredAudio = TrackLanguage.preferred(context, prefs.getString(LuckyPrefs.PREFERRED_AUDIO_LANGUAGE, TrackLanguage.FILE_DEFAULT))
         val remembered = rememberedTracks()
         val handoff = preloader.take(uriKey, preferHardware, renderer)
@@ -704,6 +705,7 @@ private fun PlayerSession(
             job = scope.launch {
                 var owned: LuckyPlayer? = null
                 try {
+                    val resume = resumeAtMs ?: savedPosition()
                     val opened = withContext(Dispatchers.IO + NonCancellable) {
                         LuckyPlayer.open(
                             context,
@@ -992,7 +994,7 @@ private fun PlayerSession(
         val duration = current.durationMs
         if (watchHistory && statusKey == uriKey && duration != null && duration > 0 && current.state != PlaybackState.OPENING && current.state != PlaybackState.ERROR) {
             val position = if (current.state == PlaybackState.ENDED) duration else current.positionMs
-            ResumeStore.save(context, resumeId, uriKey, position, duration)
+            resumeId?.let { ResumeStore.save(context, it, uriKey, position, duration) }
             if (historyEnabled) WatchHistory.record(context, uriKey, title, position, duration, trackMemory.audio, trackMemory.subtitle)
         }
     }

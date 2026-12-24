@@ -33,8 +33,7 @@ data class ExternalPlayback(
     val title: String?,
     val queue: List<QueueItem>,
     val transient: Boolean,
-    val startPositionMs: Long? = null,
-    val resumeKey: String? = null
+    val startPositionMs: Long? = null
 )
 
 object ExternalVideo {
@@ -115,14 +114,7 @@ object ExternalVideo {
             val siblings = library
                 .filter { it.folderId == match.folderId }
                 .sortedWith { a, b -> collator.compare(a.name, b.name) }
-            ExternalPlayback(
-                match.uri,
-                match.title,
-                siblings.map { QueueItem(it.uri, it.title) },
-                false,
-                extras.positionMs,
-                ResumeStore.keyFor(match.name, match.size)
-            )
+            ExternalPlayback(match.uri, match.title, siblings.map { QueueItem(it.uri, it.title) }, false, extras.positionMs)
         } else {
             val title = extras.title ?: name?.substringBeforeLast('.', name)?.ifBlank { null }
             ExternalPlayback(
@@ -130,8 +122,7 @@ object ExternalVideo {
                 title,
                 listOf(QueueItem(uri.toString(), title)),
                 !persisted && uri.scheme == ContentResolver.SCHEME_CONTENT,
-                extras.positionMs,
-                ResumeStore.keyFor(name, size)
+                extras.positionMs
             )
         }
     }
